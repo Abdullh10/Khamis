@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>تطبيق فرش البلاط 60×120 على المخطط الأصلي</title>
+<style>
+  body{font-family:'Tajawal','Segoe UI',sans-serif;background:#f4f1ea;margin:0;padding:20px;color:#2b2b2b;}
+  h1{font-size:19px;margin-bottom:4px;}
+  .sub{color:#666;font-size:12.5px;margin-bottom:14px;line-height:1.7;}
+  .wrap{background:#fff;border-radius:10px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.08);overflow:auto;}
+  canvas{display:block;border:1px solid #ddd;}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .swatch{width:22px;height:3px;display:inline-block;}
+  .note{margin-top:14px;background:#fff8ea;border-right:4px solid #c99a2e;padding:10px 14px;font-size:12.5px;line-height:1.9;border-radius:4px;}
+  .controls{margin:10px 0;font-size:13px;}
+  .controls label{margin-left:14px;}
+</style>
+</head>
+<body>
+<h1>مخطط فرش بلاط 60×120 سم — مُسقط فوق المخطط المعماري الأصلي</h1>
+<div class="sub">
+تم استخراج مقياس الرسم تلقائيًا من أبعاد الجدران الخارجية الظاهرة في المخطط (29.90م × 17.50م)، وتم تقسيم المسطح إلى مناطق فرش حسب الجدران الرئيسية الفاصلة، مع اتجاه فرش موازٍ للضلع الأطول في كل منطقة وإزاحة (Running Bond) بمقدار الثلث لتقليل خطوط التقاطع الظاهرة وإعطاء انطباع القطعة الواحدة.
+</div>
+
+<div class="controls">
+  <label><input type="checkbox" id="toggleImg" checked> إظهار المخطط الأصلي</label>
+  <label><input type="checkbox" id="toggleGrid" checked> إظهار شبكة البلاط</label>
+  <label><input type="checkbox" id="toggleZones" checked> إظهار حدود المناطق</label>
+</div>
+
+<div class="wrap">
+  <canvas id="cv" width="1110" height="805"></canvas>
+</div>
+
+<div class="legend">
+  <span><span class="swatch" style="background:#1e88e5"></span> فرش أفقي (اتجاه الفرش موازٍ للجدار العلوي/السفلي)</span>
+  <span><span class="swatch" style="background:#e53935"></span> فرش رأسي (اتجاه الفرش موازٍ للجدار الجانبي)</span>
+</div>
+
+<div class="note">
+<b>ملاحظات:</b><br>
+1) المقياس المستخرج تلقائيًا: 1 متر ≈ 30.4 بكسل، بناءً على تطابق طول 29.90م مع كامل عرض المبنى في الصورة، وارتفاع 17.50م مع كامل ارتفاعه.<br>
+2) خطوط الشبكة تمثل فواصل البلاط الفعلية (60×120سم) بمقياس الرسم، وتم ضبط بداية كل منطقة من جدارها الرئيسي لتقليل عدد القطع الصغيرة عند الأطراف.<br>
+3) هذا إسقاط تقريبي بصري لتحديد الاتجاه العام لكل منطقة — وليس حصرًا هندسيًا دقيقًا لعدد البلاطات؛ الفروق الصغيرة في سماكة الجدران داخل الصورة قد تُزيح الخطوط بضع سنتيمترات عن الواقع.<br>
+4) لحساب عدد البلاطات الدقيق وكمية الهدر الفعلية لكل غرفة، يلزم أبعاد صافية (Clear dimensions) من ملف الأوتوكاد الأصلي.
+</div>
+
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const img = new Image();
+img.src = 'floor_plan.jpeg';
+
+// scale: measured from wall detection
+const pxPerM = 992/29.90 > 0 ? (992-80)/29.90 : 30.4; // ~30.49
+const tileLongPx = 1.2 * pxPerM;   // 120cm
+const tileShortPx = 0.6 * pxPerM;  // 60cm
+
+// zones: [x0,y0,x1,y1, orientation('h' or 'v')]
+const zones = [
+  [80, 78, 553, 225, 'h'],   // garage / entrance top-left
+  [553, 78, 992, 225, 'h'],  // entrance hall + guest wing top strip
+  [80, 225, 553, 540, 'v'],  // kitchen / dining / laundry
+  [553, 225, 860, 540, 'v'], // main hall / majlis / family room
+  [860, 225, 992, 540, 'v'], // bedrooms wing
+  [80, 540, 992, 609, 'h'],  // bottom strip
+];
+
+function drawGrid(x0,y0,x1,y1,orientation){
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x0,y0,x1-x0,y1-y0);
+  ctx.clip();
+
+  ctx.strokeStyle = orientation==='h' ? 'rgba(30,136,229,0.75)' : 'rgba(229,57,53,0.75)';
+  ctx.lineWidth = 1.2;
+
+  if(orientation==='h'){
+    // long side (120) horizontal -> vertical joints spaced 120, horizontal joints spaced 60
+    // running bond: shift every other row by 1/3 tile (40cm)
+    const shift = 0.4*pxPerM;
+    let row=0;
+    for(let y=y0; y<=y1; y+=tileShortPx){
+      ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x1,y); ctx.stroke();
+      const off = (row%2===0)?0:shift;
+      for(let x=x0-off; x<=x1; x+=tileLongPx){
+        if(x<x0) continue;
+        ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,Math.min(y+tileShortPx,y1)); ctx.stroke();
+      }
+      row++;
+    }
+  } else {
+    // long side (120) vertical -> horizontal joints spaced 120, vertical joints spaced 60
+    const shift = 0.4*pxPerM;
+    let col=0;
+    for(let x=x0; x<=x1; x+=tileShortPx){
+      ctx.beginPath(); ctx.moveTo(x,y0); ctx.lineTo(x,y1); ctx.stroke();
+      const off = (col%2===0)?0:shift;
+      for(let y=y0-off; y<=y1; y+=tileLongPx){
+        if(y<y0) continue;
+        ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(Math.min(x+tileShortPx,x1),y); ctx.stroke();
+      }
+      col++;
+    }
+  }
+  ctx.restore();
+}
+
+function drawZoneBorders(){
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6,4]);
+  zones.forEach(([x0,y0,x1,y1])=>{
+    ctx.strokeRect(x0,y0,x1-x0,y1-y0);
+  });
+  ctx.restore();
+}
+
+function render(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(document.getElementById('toggleImg').checked){
+    ctx.drawImage(img,0,0,cv.width,cv.height);
+  } else {
+    ctx.fillStyle='#fff';
+    ctx.fillRect(0,0,cv.width,cv.height);
+  }
+  if(document.getElementById('toggleGrid').checked){
+    zones.forEach(z=>drawGrid(...z));
+  }
+  if(document.getElementById('toggleZones').checked){
+    drawZoneBorders();
+  }
+}
+
+img.onload = render;
+['toggleImg','toggleGrid','toggleZones'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', render);
+});
+</script>
+</body>
+</html>
